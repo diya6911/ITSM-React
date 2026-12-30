@@ -3,7 +3,6 @@ import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import AppShell from './components/AppShell';
 import Toast from './components/Toast';
 import { AppDataProvider } from './context/AppDataContext';
-import { DEMO_USER } from './data/constants';
 import ApprovalsPage from './pages/ApprovalsPage';
 import CMDBPage from './pages/CMDBPage';
 import CreateRequestPage from './pages/CreateRequestPage';
@@ -20,23 +19,49 @@ import ProfilePage from './pages/ProfilePage';
 import ReportsPage from './pages/ReportsPage';
 import TicketListPage from './pages/TicketListPage';
 
-const AUTH_STORAGE_KEY = 'ihelpdeskAuthenticated';
-
-function readSessionAuth() {
-  try {
-    return sessionStorage.getItem(AUTH_STORAGE_KEY) === 'true';
-  } catch {
-    return false;
+async function postJson(url, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(body || {}),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed (${res.status}).`);
   }
+  return data;
 }
 
 export default function App() {
   const navigate = useNavigate();
-  const [isAuthenticated, setIsAuthenticated] = useState(readSessionAuth);
-  const [initialPassword, setInitialPassword] = useState('demo123');
-  const [authError, setAuthError] = useState('');
+  const [currentUser, setCurrentUser] = useState(null);
+  const [checkingAuth, setCheckingAuth] = useState(true);
   const [toastMessage, setToastMessage] = useState('');
   const toastTimerRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function restoreSession() {
+      try {
+        const res = await fetch('/api/auth/me', { credentials: 'include' });
+        if (res.ok) {
+          const data = await res.json();
+          if (!cancelled && data.user) setCurrentUser(data.user);
+        }
+      } catch {
+        // API not reachable yet; user will see login screen
+      } finally {
+        if (!cancelled) setCheckingAuth(false);
+      }
+    }
+
+    restoreSession();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -56,38 +81,53 @@ export default function App() {
     }, 2800);
   }, []);
 
-  const handleSignIn = useCallback(() => {
-    try {
-      sessionStorage.setItem(AUTH_STORAGE_KEY, 'true');
-      setAuthError('');
-      setIsAuthenticated(true);
+  const handleSignIn = useCallback(
+    async (credentials) => {
+      const data = await postJson('/api/auth/login', credentials);
+      setCurrentUser(data.user);
       navigate('/dashboard');
-    } catch (err) {
-      console.error('Sign-in failed:', err);
-      try {
-        sessionStorage.removeItem(AUTH_STORAGE_KEY);
-      } catch {
-        // Ignore storage cleanup error
-      }
-      setIsAuthenticated(false);
-      setAuthError(
-        'Unable to open the workspace. Please refresh the page and try again.'
-      );
-    }
-  }, [navigate]);
+    },
+    [navigate]
+  );
 
-  const handleLogout = useCallback(() => {
+  const handleRegister = useCallback(
+    async (formData) => {
+      const data = await postJson('/api/auth/register', formData);
+      setCurrentUser(data.user);
+      navigate('/dashboard');
+    },
+    [navigate]
+  );
+
+  const handleLogout = useCallback(async () => {
     try {
-      sessionStorage.removeItem(AUTH_STORAGE_KEY);
+      await postJson('/api/auth/logout');
     } catch {
-      // Ignore storage cleanup error
+      // Clear local session state even if logout request fails
     }
-    setIsAuthenticated(false);
-    setInitialPassword('');
-    setAuthError('');
+    setCurrentUser(null);
     navigate('/login');
     window.scrollTo(0, 0);
   }, [navigate]);
+
+  if (checkingAuth) {
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: '#607397',
+          fontSize: '14px',
+        }}
+      >
+        Checking session...
+      </div>
+    );
+  }
+
+  const isAuthenticated = Boolean(currentUser);
 
   return (
     <>
@@ -99,11 +139,8 @@ export default function App() {
               <Navigate to="/dashboard" replace />
             ) : (
               <LoginPage
-                defaultEmail={DEMO_USER.email}
-                initialPassword={initialPassword}
-                authError={authError}
                 onSignIn={handleSignIn}
-                onMicrosoftSignIn={handleSignIn}
+                onRegister={handleRegister}
                 onShowToast={showToast}
               />
             )
@@ -123,7 +160,7 @@ export default function App() {
             isAuthenticated ? (
               <AppDataProvider>
                 <AppShell
-                  user={DEMO_USER}
+                  user={currentUser}
                   onLogout={handleLogout}
                   onShowToast={showToast}
                 >
@@ -134,7 +171,15 @@ export default function App() {
                     />
                     <Route path="ticketlist" element={<TicketListPage />} />
                     <Route path="cmdb" element={<CMDBPage />} />
-                    <Route path="create" element={<CreateRequestPage onShowToast={showToast} />} />
+                    <Route
+                      path="create"
+                      element={
+                        <CreateRequestPage
+                          onShowToast={showToast}
+                          user={currentUser}
+                        />
+                      }
+                    />
                     <Route path="mytickets" element={<MyRequestsPage />} />
                     <Route path="approvals" element={<ApprovalsPage />} />
                     <Route path="feedback" element={<FeedbackPage />} />
@@ -163,4 +208,3 @@ export default function App() {
     </>
   );
 }
-

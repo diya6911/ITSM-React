@@ -1,9 +1,3 @@
-export const DEMO_USER = {
-  name: '',
-  email: '',
-  role: '',
-};
-
 export const ACCOUNT_OPTIONS = ['All Accounts'];
 
 export const REPORT_DATA_OPTIONS = [

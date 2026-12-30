@@ -4,7 +4,6 @@ import PageHeader from "../components/PageHeader";
 import { useAppData } from "../context/AppDataContext";
 import {
   CI_OPTIONS,
-  DEMO_USER,
   REQUEST_CATEGORIES,
   REQUEST_SUBCATEGORIES,
 } from "../data/constants";
@@ -53,7 +52,7 @@ function validateEmail(v) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 }
 
-export default function CreateRequestPage({ onShowToast }) {
+export default function CreateRequestPage({ onShowToast, user }) {
   const navigate = useNavigate();
   const { saveRequest } = useAppData();
   const [requestFormType, setRequestFormType] = useState("external");
@@ -142,8 +141,8 @@ export default function CreateRequestPage({ onShowToast }) {
     const ts = nowString();
     return {
       id,
-      name: DEMO_USER.name,
-      requester: DEMO_USER.name,
+      name: user?.displayName || "",
+      requester: user?.displayName || "",
       account: isExternal ? form.clientName.trim() : "Internal",
       external: isExternal ? "External" : "Internal",
       serial: isExternal ? form.serialNumber.trim() || "—" : "—",
@@ -159,7 +158,7 @@ export default function CreateRequestPage({ onShowToast }) {
       created: ts,
       updated: "Just now",
       formType: isExternal ? "External" : "Internal",
-      email: isExternal ? form.clientEmail.trim() : DEMO_USER.email,
+      email: isExternal ? form.clientEmail.trim() : (user?.email || ""),
       phone: isExternal ? form.clientPhone.trim() : "",
       customerId: isExternal ? form.customerId.trim() : "",
       projectOwner: isExternal ? form.projectOwner.trim() : "",

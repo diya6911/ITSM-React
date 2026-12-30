@@ -86,8 +86,8 @@ export default function Topbar({
             id="profileDropdown"
           >
             <div className="profile-drop-user">
-              <b>{user.name}</b>
-              <small>{user.email}</small>
+              <b>{user?.displayName || user?.name || ''}</b>
+              <small>{user?.email || ''}</small>
             </div>
             <button
               type="button"
